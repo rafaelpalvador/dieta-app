@@ -1,0 +1,26 @@
+{
+  "name": "PratoCerto — Diário de Dieta",
+  "short_name": "PratoCerto",
+  "description": "Tire foto do seu prato para identificar alimentos, calcular calorias e proteínas, acompanhar a semana e perguntar o que comeu hoje.",
+  "start_url": "./",
+  "scope": "./",
+  "display": "standalone",
+  "orientation": "portrait",
+  "background_color": "#F7F5F0",
+  "theme_color": "#235D43",
+  "lang": "pt-BR",
+  "icons": [
+    {
+      "src": "./icons/icon-192.png",
+      "sizes": "192x192",
+      "type": "image/png",
+      "purpose": "any maskable"
+    },
+    {
+      "src": "./icons/icon-512.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "any maskable"
+    }
+  ]
+}
