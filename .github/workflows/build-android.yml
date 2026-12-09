@@ -1,7 +1,12 @@
-name: Build Android APK
+name: Build & Release Android APK
 
 on:
   workflow_dispatch:
+    inputs:
+      tag:
+        description: 'Tag da release (ex: v1.0.0)'
+        required: false
+        default: 'v1.0.0'
   push:
     tags:
       - 'v*'
@@ -34,12 +39,63 @@ jobs:
           npm run build
           npx cap sync android
 
-      - name: Build Android APK
+      - name: Build Android Release APK
         working-directory: android
-        run: ./gradlew assembleDebug
+        run: ./gradlew assembleRelease --no-daemon
 
-      - name: Upload APK artifact
+      - name: Zipalign, sign, and verify APK
+        id: sign
+        run: |
+          TAG="${{ github.event.inputs.tag || github.ref_name }}"
+          if [[ "$TAG" != v* ]]; then
+            TAG="v1.0.0"
+          fi
+          echo "tag=$TAG" >> "$GITHUB_OUTPUT"
+          APK_NAME="PratoCerto-${TAG}.apk"
+          echo "apk_name=$APK_NAME" >> "$GITHUB_OUTPUT"
+
+          BUILD_TOOLS="$(ls -d "${ANDROID_HOME}/build-tools/"* | sort -V | tail -n 1)"
+          keytool -genkeypair -v -keystore release.keystore -storetype PKCS12 \
+            -alias pratocerto -keyalg RSA -keysize 2048 -validity 10000 \
+            -storepass pratocerto2026 -keypass pratocerto2026 \
+            -dname "CN=PratoCerto, OU=Mobile, O=RafaelPalvador, L=BR, S=BR, C=BR"
+
+          "$BUILD_TOOLS/zipalign" -f -p 4 \
+            android/app/build/outputs/apk/release/app-release-unsigned.apk \
+            PratoCerto-aligned.apk
+
+          "$BUILD_TOOLS/apksigner" sign \
+            --ks release.keystore \
+            --ks-key-alias pratocerto \
+            --ks-pass pass:pratocerto2026 \
+            --key-pass pass:pratocerto2026 \
+            --out "$APK_NAME" \
+            PratoCerto-aligned.apk
+
+          "$BUILD_TOOLS/apksigner" verify --verbose "$APK_NAME"
+          ls -lh "$APK_NAME"
+
+      - name: Upload APK workflow artifact
         uses: actions/upload-artifact@v4
         with:
           name: PratoCerto-Android-APK
-          path: android/app/build/outputs/apk/debug/app-debug.apk
+          path: ${{ steps.sign.outputs.apk_name }}
+
+      - name: Publish GitHub Release with APK
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          TAG: ${{ steps.sign.outputs.tag }}
+          APK_NAME: ${{ steps.sign.outputs.apk_name }}
+        run: |
+          if gh release view "$TAG" >/dev/null 2>&1; then
+            gh release upload "$TAG" "$APK_NAME" --clobber
+          else
+            gh release create "$TAG" "$APK_NAME" \
+              --title "PratoCerto $TAG (Android APK)" \
+              --notes "App **PratoCerto** para Android (API 24+ / Android 7 ou superior).
+
+          ### Como instalar
+          1. Baixe \`$APK_NAME\` abaixo no seu celular Android.
+          2. Toque no arquivo baixado e permita instalar apps desta fonte.
+          3. Abra o app, vá em **Ajustes** e cole sua chave gratuita da Gemini API (aistudio.google.com/apikey) para reconhecer fotos de pratos por IA."
+          fi
