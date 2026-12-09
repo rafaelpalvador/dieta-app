@@ -27,7 +27,8 @@ export interface MealEntry {
   photoDataUrl?: string
   notes?: string
   confidence?: 'alta' | 'media' | 'baixa'
-  source: 'gemini' | 'demo' | 'manual'
+  source: 'gemini' | 'manual'
+  /** Legacy flag used only to clean up old v1.0.0 demo rows on upgrade */
   isSample?: boolean
 }
 
@@ -38,11 +39,14 @@ export interface DailyGoals {
   fat: number
 }
 
-export type GeminiModelId = 'gemini-2.5-flash' | 'gemini-2.0-flash' | 'gemini-2.5-pro'
+export interface GeminiModelOption {
+  id: string
+  label: string
+}
 
 export interface AppSettings {
   geminiApiKey: string
-  geminiModel: GeminiModelId
+  geminiModel: string
   goals: DailyGoals
 }
 
@@ -60,7 +64,8 @@ export interface PlateAnalysisResult {
   confidence: 'alta' | 'media' | 'baixa'
   notes: string
   items: FoodItem[]
-  source: 'gemini' | 'demo'
+  modelUsed: string
+  source: 'gemini'
 }
 
 export type NavTab = 'hoje' | 'semana' | 'assistente' | 'ajustes'

@@ -5,7 +5,7 @@ import {
   Eye,
   EyeOff,
   KeyRound,
-  RotateCcw,
+  RefreshCw,
   Target,
   Trash2,
   Upload,
@@ -13,16 +13,17 @@ import {
 import { useRef, useState } from 'react'
 import { GOAL_PRESETS } from '../data/brazilianFoods'
 import { createBackupJson, restoreBackupJson } from '../services/db'
-import { testGeminiConnection } from '../services/gemini'
-import type { AppSettings, GeminiModelId } from '../types/diet'
+import {
+  CURATED_GEMINI_MODELS,
+  fetchAvailableGeminiModels,
+  testGeminiConnection,
+} from '../services/gemini'
+import type { AppSettings, GeminiModelOption } from '../types/diet'
 
 interface SettingsViewProps {
   settings: AppSettings
   totalMealsCount: number
-  hasSampleMeals: boolean
   onSaveSettings: (next: AppSettings) => void
-  onLoadSampleData: () => Promise<void>
-  onClearSamples: () => Promise<void>
   onClearAllMeals: () => Promise<void>
   onDataImported: () => Promise<void>
 }
@@ -30,15 +31,18 @@ interface SettingsViewProps {
 export function SettingsView({
   settings,
   totalMealsCount,
-  hasSampleMeals,
   onSaveSettings,
-  onLoadSampleData,
-  onClearSamples,
   onClearAllMeals,
   onDataImported,
 }: SettingsViewProps) {
   const [apiKey, setApiKey] = useState(settings.geminiApiKey)
-  const [model, setModel] = useState<GeminiModelId>(settings.geminiModel)
+  const [model, setModel] = useState<string>(settings.geminiModel)
+  const [modelOptions, setModelOptions] = useState<GeminiModelOption[]>(() => {
+    if (CURATED_GEMINI_MODELS.some((m) => m.id === settings.geminiModel)) {
+      return CURATED_GEMINI_MODELS
+    }
+    return [{ id: settings.geminiModel, label: settings.geminiModel }, ...CURATED_GEMINI_MODELS]
+  })
   const [showKey, setShowKey] = useState(false)
 
   const [calories, setCalories] = useState(String(settings.goals.calories))
@@ -47,6 +51,7 @@ export function SettingsView({
   const [fat, setFat] = useState(String(settings.goals.fat))
 
   const [testing, setTesting] = useState(false)
+  const [syncingModels, setSyncingModels] = useState(false)
   const [apiFeedback, setApiFeedback] = useState<{ kind: 'success' | 'error'; text: string } | null>(
     null
   )
@@ -58,9 +63,9 @@ export function SettingsView({
 
   const importInputRef = useRef<HTMLInputElement | null>(null)
 
-  const buildNextSettings = (): AppSettings => ({
+  const buildNextSettings = (overrideModel?: string): AppSettings => ({
     geminiApiKey: apiKey.trim(),
-    geminiModel: model,
+    geminiModel: overrideModel || model,
     goals: {
       calories: Math.max(800, Math.round(Number(calories) || settings.goals.calories)),
       protein: Math.max(30, Math.round(Number(protein) || settings.goals.protein)),
@@ -75,18 +80,50 @@ export function SettingsView({
     setApiFeedback({
       kind: 'success',
       text: apiKey.trim()
-        ? 'Chave da Gemini API salva apenas neste dispositivo.'
-        : 'Chave removida. O app usará modo demonstração / manual.',
+        ? `Chave salva neste aparelho com o modelo ${model}.`
+        : 'Chave removida.',
     })
+  }
+
+  const handleSyncModels = async () => {
+    if (!apiKey.trim() || syncingModels) return
+    setSyncingModels(true)
+    setApiFeedback(null)
+    try {
+      const live = await fetchAvailableGeminiModels(apiKey)
+      setModelOptions(live)
+      if (!live.some((m) => m.id === model) && live[0]) {
+        setModel(live[0].id)
+        onSaveSettings(buildNextSettings(live[0].id))
+      }
+      setApiFeedback({
+        kind: 'success',
+        text: `${live.length} modelos atualizados direto do Google AI Studio.`,
+      })
+    } catch (err) {
+      setApiFeedback({
+        kind: 'error',
+        text: err instanceof Error ? err.message : 'Erro ao buscar modelos do Google AI.',
+      })
+    } finally {
+      setSyncingModels(false)
+    }
   }
 
   const handleTestApi = async () => {
     setTesting(true)
     setApiFeedback(null)
     try {
-      const msg = await testGeminiConnection(apiKey, model)
-      onSaveSettings(buildNextSettings())
-      setApiFeedback({ kind: 'success', text: msg })
+      const result = await testGeminiConnection(apiKey, model)
+      setModel(result.modelUsed)
+      onSaveSettings(buildNextSettings(result.modelUsed))
+      try {
+        const live = await fetchAvailableGeminiModels(apiKey)
+        setModelOptions(live)
+      } catch {
+        // Keep curated list if listing models fails
+      }
+      setApiFeedback({ kind: 'success', text: result.message })
     } catch (err) {
       setApiFeedback({
         kind: 'error',
@@ -167,7 +204,7 @@ export function SettingsView({
         <div className="section-header">
           <h2 className="section-title" style={{ display: 'flex', alignItems: 'center', gap: 7 }}>
             <KeyRound size={16} color="var(--brand)" />
-            IA de Reconhecimento (Gemini API)
+            Google AI (Gemini 4 / 3.8)
           </h2>
         </div>
 
@@ -197,13 +234,9 @@ export function SettingsView({
               </button>
             </div>
             <p className="field-hint">
-              Sua chave fica salva <strong>somente no seu navegador</strong> e é enviada direto do
-              seu aparelho para a API do Google. Crie uma chave gratuita em{' '}
-              <a
-                href="https://aistudio.google.com/apikey"
-                target="_blank"
-                rel="noreferrer"
-              >
+              Sua chave fica salva <strong>somente no seu aparelho</strong> e vai direto para a API
+              do Google. Crie uma chave gratuita em{' '}
+              <a href="https://aistudio.google.com/apikey" target="_blank" rel="noreferrer">
                 aistudio.google.com/apikey
               </a>
               .
@@ -211,19 +244,41 @@ export function SettingsView({
           </div>
 
           <div className="field-group">
-            <label htmlFor="gemini-model" className="field-label">
-              Modelo Gemini
-            </label>
+            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
+              <label htmlFor="gemini-model" className="field-label">
+                Modelo Gemini
+              </label>
+              <button
+                type="button"
+                id="btn-sync-models"
+                className="section-action"
+                disabled={!apiKey.trim() || syncingModels}
+                onClick={handleSyncModels}
+                style={{ fontSize: '0.75rem' }}
+              >
+                <RefreshCw size={13} />
+                {syncingModels ? 'Atualizando...' : 'Atualizar do Google AI'}
+              </button>
+            </div>
             <select
               id="gemini-model"
               className="select-input"
               value={model}
-              onChange={(e) => setModel(e.target.value as GeminiModelId)}
+              onChange={(e) => setModel(e.target.value)}
             >
-              <option value="gemini-2.5-flash">gemini-2.5-flash (Recomendado · rápido e preciso)</option>
-              <option value="gemini-2.0-flash">gemini-2.0-flash (Alternativa leve)</option>
-              <option value="gemini-2.5-pro">gemini-2.5-pro (Máxima precisão visual)</option>
+              {modelOptions.map((opt) => (
+                <option key={opt.id} value={opt.id}>
+                  {opt.label}
+                </option>
+              ))}
             </select>
+            <p className="field-hint">
+              Catálogo atualizado com Gemini 4 e 3.8 (
+              <a href="https://aistudio.google.com/docs/models" target="_blank" rel="noreferrer">
+                ver modelos no Google AI Studio
+              </a>
+              ).
+            </p>
           </div>
 
           {apiFeedback && (
@@ -363,12 +418,17 @@ export function SettingsView({
 
         <div className="form-stack">
           <p className="field-hint">
-            Todo o seu histórico e fotos ficam salvos localmente no IndexedDB do aparelho — funciona
-            mesmo sem internet.
+            Todo o seu histórico e fotos ficam salvos localmente no aparelho — funciona mesmo sem
+            internet.
           </p>
 
           <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 8 }}>
-            <button type="button" id="btn-export-backup" className="btn-secondary" onClick={handleExportBackup}>
+            <button
+              type="button"
+              id="btn-export-backup"
+              className="btn-secondary"
+              onClick={handleExportBackup}
+            >
               <Download size={16} />
               Exportar JSON
             </button>
@@ -397,30 +457,8 @@ export function SettingsView({
             </div>
           )}
 
-          <div style={{ display: 'flex', flexWrap: 'wrap', gap: 8, paddingTop: 4 }}>
-            {hasSampleMeals ? (
-              <button
-                type="button"
-                id="btn-clear-samples-settings"
-                className="btn-ghost"
-                onClick={onClearSamples}
-              >
-                <Trash2 size={14} />
-                Remover dados de exemplo
-              </button>
-            ) : (
-              <button
-                type="button"
-                id="btn-load-samples-settings"
-                className="btn-ghost"
-                onClick={onLoadSampleData}
-              >
-                <RotateCcw size={14} />
-                Carregar semana de exemplo
-              </button>
-            )}
-
-            {totalMealsCount > 0 && (
+          {totalMealsCount > 0 && (
+            <div style={{ display: 'flex', paddingTop: 4 }}>
               <button
                 type="button"
                 id="btn-clear-all-meals"
@@ -434,8 +472,8 @@ export function SettingsView({
                 <Trash2 size={14} />
                 Apagar tudo
               </button>
-            )}
-          </div>
+            </div>
+          )}
         </div>
       </section>
     </>

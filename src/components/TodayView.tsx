@@ -1,4 +1,4 @@
-import { Camera, MessageCircle, Plus, Sparkles } from 'lucide-react'
+import { Camera, KeyRound, MessageCircle, Plus, Sparkles } from 'lucide-react'
 import type { DailyGoals, MealEntry } from '../types/diet'
 import { sumMeals } from '../utils/date'
 import { MealCard } from './MealCard'
@@ -7,13 +7,13 @@ interface TodayViewProps {
   todayKey: string
   meals: MealEntry[]
   goals: DailyGoals
-  hasSampleMeals: boolean
+  hasApiKey: boolean
   onOpenCamera: () => void
   onOpenManual: () => void
   onAskWhatIAteToday: () => void
   onEditMeal: (meal: MealEntry) => void
   onDeleteMeal: (id: string) => void
-  onClearSamples: () => void
+  onGoToSettings: () => void
 }
 
 const RING_RADIUS = 51
@@ -23,13 +23,13 @@ export function TodayView({
   todayKey,
   meals,
   goals,
-  hasSampleMeals,
+  hasApiKey,
   onOpenCamera,
   onOpenManual,
   onAskWhatIAteToday,
   onEditMeal,
   onDeleteMeal,
-  onClearSamples,
+  onGoToSettings,
 }: TodayViewProps) {
   const todayMeals = meals
     .filter((m) => m.date === todayKey)
@@ -47,18 +47,22 @@ export function TodayView({
 
   return (
     <>
-      {hasSampleMeals && (
+      {!hasApiKey && (
         <div className="sample-banner" role="status">
-          <span>
-            Exibindo <strong>dados de exemplo</strong> para você testar o app.
+          <span style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
+            <KeyRound size={15} color="var(--brand)" style={{ flexShrink: 0 }} />
+            <span>
+              Conecte sua <strong>chave gratuita do Google AI</strong> para analisar fotos de
+              pratos.
+            </span>
           </span>
           <button
             type="button"
-            id="btn-clear-samples-banner"
+            id="btn-setup-ai-banner"
             className="section-action"
-            onClick={onClearSamples}
+            onClick={onGoToSettings}
           >
-            Zerar exemplos
+            Configurar
           </button>
         </div>
       )}
@@ -156,9 +160,7 @@ export function TodayView({
 
       <section aria-label="Refeições de hoje">
         <div className="section-header">
-          <h2 className="section-title">
-            Refeições de hoje ({todayMeals.length})
-          </h2>
+          <h2 className="section-title">Refeições de hoje ({todayMeals.length})</h2>
           <button
             type="button"
             id="btn-add-manual-today"
@@ -177,8 +179,8 @@ export function TodayView({
             </div>
             <h3>Nenhuma refeição registrada hoje</h3>
             <p>
-              Tire uma foto do seu prato para identificar os alimentos e calcular calorias e
-              proteínas automaticamente.
+              Tire uma foto do seu prato para a IA do Google identificar os alimentos e calcular
+              calorias e proteínas automaticamente.
             </p>
             <button type="button" className="btn-primary" onClick={onOpenCamera}>
               <Sparkles size={16} />

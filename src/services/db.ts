@@ -5,11 +5,23 @@ const DB_VERSION = 1
 const MEALS_STORE = 'meals'
 const CHAT_STORE = 'chat'
 const SETTINGS_KEY = 'pratocerto:settings:v1'
-const INITIALIZED_KEY = 'pratocerto:initialized:v1'
+
+export const DEFAULT_GEMINI_MODEL = 'gemini-4-hydrogen'
+
+const DEPRECATED_MODELS = new Set([
+  'gemini-2.0-flash',
+  'gemini-2.0-flash-lite',
+  'gemini-2.5-flash',
+  'gemini-2.5-pro',
+  'gemini-2.5-flash-lite',
+  'gemini-3.5-flash',
+  'gemini-3.7-flash',
+  'gemini-4-argon',
+])
 
 export const DEFAULT_SETTINGS: AppSettings = {
   geminiApiKey: '',
-  geminiModel: 'gemini-2.5-flash',
+  geminiModel: DEFAULT_GEMINI_MODEL,
   goals: {
     calories: 2000,
     protein: 145,
@@ -90,16 +102,18 @@ export async function deleteMealById(id: string): Promise<void> {
   await runTx(MEALS_STORE, 'readwrite', (store) => store.delete(id))
 }
 
-export async function deleteSampleMeals(): Promise<void> {
+/** Removes legacy v1.0.0 demo meals automatically when upgrading. */
+export async function purgeLegacySampleMeals(): Promise<void> {
   const all = await getAllMeals()
+  const samples = all.filter((m) => m.isSample)
+  if (samples.length === 0) return
+
   const db = await openDatabase()
   return new Promise((resolve, reject) => {
     const tx = db.transaction(MEALS_STORE, 'readwrite')
     const store = tx.objectStore(MEALS_STORE)
-    for (const meal of all) {
-      if (meal.isSample) {
-        store.delete(meal.id)
-      }
+    for (const meal of samples) {
+      store.delete(meal.id)
     }
     tx.oncomplete = () => {
       db.close()
@@ -134,14 +148,13 @@ export function loadSettings(): AppSettings {
     const raw = localStorage.getItem(SETTINGS_KEY)
     if (!raw) return DEFAULT_SETTINGS
     const parsed = JSON.parse(raw) as Partial<AppSettings>
+    const rawModel = typeof parsed.geminiModel === 'string' ? parsed.geminiModel.trim() : ''
+    const migratedModel =
+      !rawModel || DEPRECATED_MODELS.has(rawModel) ? DEFAULT_GEMINI_MODEL : rawModel
+
     return {
       geminiApiKey: typeof parsed.geminiApiKey === 'string' ? parsed.geminiApiKey : '',
-      geminiModel:
-        parsed.geminiModel === 'gemini-2.5-flash' ||
-        parsed.geminiModel === 'gemini-2.0-flash' ||
-        parsed.geminiModel === 'gemini-2.5-pro'
-          ? parsed.geminiModel
-          : DEFAULT_SETTINGS.geminiModel,
+      geminiModel: migratedModel,
       goals: {
         calories: Number(parsed.goals?.calories) || DEFAULT_SETTINGS.goals.calories,
         protein: Number(parsed.goals?.protein) || DEFAULT_SETTINGS.goals.protein,
@@ -156,14 +169,6 @@ export function loadSettings(): AppSettings {
 
 export function saveSettings(settings: AppSettings): void {
   localStorage.setItem(SETTINGS_KEY, JSON.stringify(settings))
-}
-
-export function hasInitializedApp(): boolean {
-  return localStorage.getItem(INITIALIZED_KEY) === 'true'
-}
-
-export function markAppInitialized(): void {
-  localStorage.setItem(INITIALIZED_KEY, 'true')
 }
 
 export interface DietBackupPayload {

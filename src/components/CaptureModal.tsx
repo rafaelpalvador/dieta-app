@@ -3,6 +3,7 @@ import { Capacitor } from '@capacitor/core'
 import {
   Camera,
   Image as ImageIcon,
+  KeyRound,
   Plus,
   Sparkles,
   Trash2,
@@ -10,8 +11,8 @@ import {
   X,
 } from 'lucide-react'
 import { useRef, useState } from 'react'
-import { QUICK_BRAZILIAN_FOODS, SAMPLE_PLATES } from '../data/brazilianFoods'
-import { analyzePlatePhoto, simulateDemoPlateAnalysis } from '../services/gemini'
+import { QUICK_BRAZILIAN_FOODS } from '../data/brazilianFoods'
+import { analyzePlatePhoto, testGeminiConnection } from '../services/gemini'
 import type { AppSettings, FoodItem, MealEntry, MealType } from '../types/diet'
 import {
   createId,
@@ -21,11 +22,7 @@ import {
   sumMacros,
   toLocalDateKey,
 } from '../utils/date'
-import {
-  preparePlateImageFromDataUrl,
-  preparePlateImageFromFile,
-  preparePlateImageFromUrl,
-} from '../utils/image'
+import { preparePlateImageFromDataUrl, preparePlateImageFromFile } from '../utils/image'
 
 interface CaptureModalProps {
   initialMode: 'photo' | 'manual'
@@ -33,7 +30,7 @@ interface CaptureModalProps {
   settings: AppSettings
   onClose: () => void
   onSaveMeal: (meal: MealEntry) => Promise<void>
-  onGoToSettings: () => void
+  onQuickSaveApiKey: (apiKey: string, model?: string) => void
 }
 
 type ModalStep = 'pick' | 'analyzing' | 'review'
@@ -44,7 +41,7 @@ export function CaptureModal({
   settings,
   onClose,
   onSaveMeal,
-  onGoToSettings,
+  onQuickSaveApiKey,
 }: CaptureModalProps) {
   const [step, setStep] = useState<ModalStep>(() =>
     editingMeal || initialMode === 'manual' ? 'review' : 'pick'
@@ -63,7 +60,7 @@ export function CaptureModal({
   const [photoThumb, setPhotoThumb] = useState<string | undefined>(
     () => editingMeal?.photoDataUrl
   )
-  const [source, setSource] = useState<'gemini' | 'demo' | 'manual'>(
+  const [source, setSource] = useState<'gemini' | 'manual'>(
     () => editingMeal?.source ?? 'manual'
   )
   const [confidence, setConfidence] = useState<'alta' | 'media' | 'baixa' | undefined>(
@@ -72,19 +69,38 @@ export function CaptureModal({
   const [errorMessage, setErrorMessage] = useState<string | null>(null)
   const [saving, setSaving] = useState(false)
 
+  // Inline API key activation inside camera modal (so user never gets stuck in fake demo)
+  const [inlineKey, setInlineKey] = useState('')
+  const [activatingKey, setActivatingKey] = useState(false)
+
   const cameraInputRef = useRef<HTMLInputElement | null>(null)
   const galleryInputRef = useRef<HTMLInputElement | null>(null)
 
   const hasApiKey = Boolean(settings.geminiApiKey.trim())
-
   const totals = sumMacros(items)
+
+  const handleActivateInlineKey = async (e: React.FormEvent) => {
+    e.preventDefault()
+    const trimmed = inlineKey.trim()
+    if (!trimmed || activatingKey) return
+    setActivatingKey(true)
+    setErrorMessage(null)
+    try {
+      const result = await testGeminiConnection(trimmed, settings.geminiModel)
+      onQuickSaveApiKey(trimmed, result.modelUsed)
+      setInlineKey('')
+    } catch (err) {
+      setErrorMessage(err instanceof Error ? err.message : 'Chave inválida. Confira no Google AI Studio.')
+    } finally {
+      setActivatingKey(false)
+    }
+  }
 
   const runAnalysis = async (
     apiBase64: string,
     mimeType: string,
     previewUrl: string,
-    thumbUrl: string,
-    sampleId?: 'cafe' | 'almoco' | 'jantar'
+    thumbUrl: string
   ) => {
     setPhotoPreview(previewUrl)
     setPhotoThumb(thumbUrl)
@@ -92,20 +108,25 @@ export function CaptureModal({
     setStep('analyzing')
 
     try {
-      const result = hasApiKey
-        ? await analyzePlatePhoto(apiBase64, mimeType, settings.geminiApiKey, settings.geminiModel)
-        : await simulateDemoPlateAnalysis(sampleId)
+      const result = await analyzePlatePhoto(
+        apiBase64,
+        mimeType,
+        settings.geminiApiKey,
+        settings.geminiModel
+      )
 
       setMealTitle(result.mealTitle)
       setMealType(result.mealType)
       setItems(result.items)
       setNotes(result.notes)
       setConfidence(result.confidence)
-      setSource(result.source)
+      setSource('gemini')
       setStep('review')
     } catch (err) {
       setErrorMessage(
-        err instanceof Error ? err.message : 'Erro ao analisar a foto. Você pode editar os itens manualmente.'
+        err instanceof Error
+          ? err.message
+          : 'Erro ao analisar a foto com a Gemini API. Você pode tentar novamente ou lançar manualmente.'
       )
       setMealTitle('Refeição fotografada')
       setMealType(guessMealTypeByHour())
@@ -135,6 +156,13 @@ export function CaptureModal({
   }
 
   const handlePickPhoto = async (mode: 'camera' | 'gallery') => {
+    if (!hasApiKey) {
+      setErrorMessage(
+        'Cole sua chave gratuita do Google AI Studio abaixo para identificar os alimentos da foto de verdade.'
+      )
+      return
+    }
+
     if (!Capacitor.isNativePlatform()) {
       if (mode === 'camera') {
         cameraInputRef.current?.click()
@@ -169,25 +197,6 @@ export function CaptureModal({
       if (/cancel/i.test(message)) return
       setErrorMessage(message || 'Não foi possível abrir a câmera ou galeria.')
       setStep('pick')
-    }
-  }
-
-  const handleSamplePlateClick = async (sampleId: 'cafe' | 'almoco' | 'jantar', imageUrl: string) => {
-    if (!hasApiKey) {
-      await runAnalysis('', 'image/jpeg', imageUrl, imageUrl, sampleId)
-      return
-    }
-    try {
-      const prepared = await preparePlateImageFromUrl(imageUrl)
-      await runAnalysis(
-        prepared.apiBase64,
-        prepared.mimeType,
-        prepared.previewDataUrl,
-        prepared.thumbnailDataUrl,
-        sampleId
-      )
-    } catch (err) {
-      setErrorMessage(err instanceof Error ? err.message : 'Falha ao carregar foto de exemplo.')
     }
   }
 
@@ -263,7 +272,6 @@ export function CaptureModal({
         notes: notes.trim() || undefined,
         confidence,
         source: editingMeal ? editingMeal.source : source,
-        isSample: false,
       }
       await onSaveMeal(meal)
       onClose()
@@ -305,7 +313,6 @@ export function CaptureModal({
         </div>
 
         <div className="modal-body">
-          {/* Hidden camera and gallery inputs */}
           <input
             ref={cameraInputRef}
             type="file"
@@ -330,67 +337,69 @@ export function CaptureModal({
 
           {step === 'pick' && (
             <>
-              {!hasApiKey && (
-                <div className="sample-banner" style={{ alignItems: 'flex-start', flexDirection: 'column', gap: 6 }}>
-                  <span>
-                    <strong>Modo demonstração ativo:</strong> para reconhecer qualquer foto real do
-                    seu prato com IA, cole sua chave gratuita da Gemini API em Ajustes.
-                  </span>
+              {!hasApiKey ? (
+                <form className="surface-card form-stack" onSubmit={handleActivateInlineKey}>
+                  <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
+                    <KeyRound size={18} color="var(--brand)" />
+                    <strong style={{ fontSize: '0.94rem' }}>
+                      Ative a IA do Google para reconhecer suas fotos
+                    </strong>
+                  </div>
+                  <p className="field-hint">
+                    O app não simula resultados: ele analisa a foto real do seu prato usando o{' '}
+                    <strong>{settings.geminiModel}</strong>. Crie sua chave gratuita em{' '}
+                    <a
+                      href="https://aistudio.google.com/apikey"
+                      target="_blank"
+                      rel="noreferrer"
+                    >
+                      aistudio.google.com/apikey
+                    </a>{' '}
+                    e cole abaixo (fica salva só no seu aparelho).
+                  </p>
+                  <input
+                    id="inline-gemini-key"
+                    type="password"
+                    className="text-input"
+                    value={inlineKey}
+                    onChange={(e) => setInlineKey(e.target.value)}
+                    placeholder="Cole sua chave AIza..."
+                    autoComplete="off"
+                    spellCheck={false}
+                  />
+                  <button
+                    type="submit"
+                    id="btn-activate-inline-key"
+                    className="btn-primary"
+                    disabled={!inlineKey.trim() || activatingKey}
+                  >
+                    <Sparkles size={16} />
+                    {activatingKey ? 'Validando chave...' : 'Salvar e ativar câmera com IA'}
+                  </button>
+                </form>
+              ) : (
+                <div className="capture-actions-grid">
                   <button
                     type="button"
-                    className="section-action"
-                    style={{ padding: 0 }}
-                    onClick={() => {
-                      onClose()
-                      onGoToSettings()
-                    }}
+                    id="btn-open-native-camera"
+                    className="capture-tile is-primary"
+                    onClick={() => void handlePickPhoto('camera')}
                   >
-                    Configurar chave Gemini agora →
+                    <Camera size={26} />
+                    <span>Tirar foto agora</span>
+                  </button>
+
+                  <button
+                    type="button"
+                    id="btn-open-gallery"
+                    className="capture-tile"
+                    onClick={() => void handlePickPhoto('gallery')}
+                  >
+                    <ImageIcon size={26} />
+                    <span>Escolher foto</span>
                   </button>
                 </div>
               )}
-
-              <div className="capture-actions-grid">
-                <button
-                  type="button"
-                  id="btn-open-native-camera"
-                  className="capture-tile is-primary"
-                  onClick={() => void handlePickPhoto('camera')}
-                >
-                  <Camera size={26} />
-                  <span>Tirar foto agora</span>
-                </button>
-
-                <button
-                  type="button"
-                  id="btn-open-gallery"
-                  className="capture-tile"
-                  onClick={() => void handlePickPhoto('gallery')}
-                >
-                  <ImageIcon size={26} />
-                  <span>Escolher foto</span>
-                </button>
-              </div>
-
-              <div>
-                <div className="section-header">
-                  <h3 className="section-title">Ou testar com um prato de exemplo</h3>
-                </div>
-                <div className="sample-plates-grid">
-                  {SAMPLE_PLATES.map((plate) => (
-                    <button
-                      key={plate.id}
-                      type="button"
-                      id={`btn-sample-plate-${plate.id}`}
-                      className="sample-plate-card"
-                      onClick={() => handleSamplePlateClick(plate.id, plate.imageUrl)}
-                    >
-                      <img src={plate.imageUrl} alt={plate.label} />
-                      <span className="sample-plate-caption">{plate.label}</span>
-                    </button>
-                  ))}
-                </div>
-              </div>
 
               <button
                 type="button"
@@ -412,13 +421,9 @@ export function CaptureModal({
               {photoPreview && <img src={photoPreview} alt="Prato sendo analisado" />}
               <div className="analyzing-overlay">
                 <div className="scan-spinner" aria-hidden="true" />
-                <strong>
-                  {hasApiKey
-                    ? `Identificando alimentos com ${settings.geminiModel}...`
-                    : 'Simulando reconhecimento do prato...'}
-                </strong>
+                <strong>Analisando com {settings.geminiModel}...</strong>
                 <span style={{ fontSize: '0.8rem', opacity: 0.88 }}>
-                  Estimando porções, calorias, proteína, carboidratos e gorduras
+                  Identificando alimentos, porções, calorias e proteína
                 </span>
               </div>
             </div>
@@ -506,7 +511,7 @@ export function CaptureModal({
 
               <div style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
                 <div className="section-header" style={{ marginBottom: 0 }}>
-                  <h3 className="section-title">Alimentos identificados ({items.length})</h3>
+                  <h3 className="section-title">Alimentos ({items.length})</h3>
                   <button type="button" className="section-action" onClick={addBlankFood}>
                     <Plus size={14} />
                     Item livre

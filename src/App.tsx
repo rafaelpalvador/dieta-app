@@ -5,20 +5,16 @@ import { CaptureModal } from './components/CaptureModal'
 import { SettingsView } from './components/SettingsView'
 import { TodayView } from './components/TodayView'
 import { WeekView } from './components/WeekView'
-import { generateSampleWeekMeals } from './data/brazilianFoods'
 import {
   clearAllMeals,
   clearChatHistory,
   deleteMealById,
-  deleteSampleMeals,
   getAllMeals,
   getChatHistory,
-  hasInitializedApp,
   loadSettings,
-  markAppInitialized,
+  purgeLegacySampleMeals,
   saveChatMessage,
   saveMeal,
-  saveMealsBatch,
   saveSettings,
 } from './services/db'
 import { askGeminiDietAssistant } from './services/gemini'
@@ -26,28 +22,13 @@ import { answerLocally } from './services/localAssistant'
 import type { AppSettings, ChatMessage, MealEntry, NavTab } from './types/diet'
 import { createId, formatFullDatePtBr, toLocalDateKey } from './utils/date'
 
-let initialSeedPromise: Promise<void> | null = null
+let legacyCleanupPromise: Promise<void> | null = null
 
-async function ensureInitialSampleSeed(): Promise<void> {
-  if (initialSeedPromise) return initialSeedPromise
-  initialSeedPromise = (async () => {
-    const existingMeals = await getAllMeals()
-    // Clean up any non-deterministic duplicate samples if present from an earlier dev session
-    const legacySamples = existingMeals.filter((m) => m.isSample && !m.id.startsWith('sample_'))
-    if (legacySamples.length > 0) {
-      await deleteSampleMeals()
-      await saveMealsBatch(generateSampleWeekMeals())
-      markAppInitialized()
-      return
-    }
-    if (!hasInitializedApp() && existingMeals.length === 0) {
-      await saveMealsBatch(generateSampleWeekMeals())
-      markAppInitialized()
-    } else if (!hasInitializedApp()) {
-      markAppInitialized()
-    }
-  })()
-  return initialSeedPromise
+function ensureCleanStorage(): Promise<void> {
+  if (!legacyCleanupPromise) {
+    legacyCleanupPromise = purgeLegacySampleMeals()
+  }
+  return legacyCleanupPromise
 }
 
 export function App() {
@@ -77,7 +58,7 @@ export function App() {
     let active = true
     async function bootstrap() {
       try {
-        await ensureInitialSampleSeed()
+        await ensureCleanStorage()
         const [existingMeals, existingChat] = await Promise.all([
           getAllMeals(),
           getChatHistory(),
@@ -101,6 +82,16 @@ export function App() {
     saveSettings(next)
   }
 
+  const handleQuickSaveApiKey = (apiKey: string, model?: string) => {
+    const next: AppSettings = {
+      ...settings,
+      geminiApiKey: apiKey.trim(),
+      geminiModel: model || settings.geminiModel,
+    }
+    setSettings(next)
+    saveSettings(next)
+  }
+
   const handleSaveMeal = async (meal: MealEntry) => {
     await saveMeal(meal)
     await refreshMeals()
@@ -108,17 +99,6 @@ export function App() {
 
   const handleDeleteMeal = async (id: string) => {
     await deleteMealById(id)
-    await refreshMeals()
-  }
-
-  const handleClearSamples = async () => {
-    await deleteSampleMeals()
-    await refreshMeals()
-  }
-
-  const handleLoadSamples = async () => {
-    const sampleMeals = generateSampleWeekMeals()
-    await saveMealsBatch(sampleMeals)
     await refreshMeals()
   }
 
@@ -207,7 +187,6 @@ export function App() {
     void handleSendQuestion('O que comi hoje?')
   }
 
-  const hasSampleMeals = meals.some((m) => m.isSample)
   const hasApiKey = Boolean(settings.geminiApiKey.trim())
   const todayLabel = formatFullDatePtBr(todayKey)
 
@@ -246,13 +225,13 @@ export function App() {
                   todayKey={todayKey}
                   meals={meals}
                   goals={settings.goals}
-                  hasSampleMeals={hasSampleMeals}
+                  hasApiKey={hasApiKey}
                   onOpenCamera={openPhotoCapture}
                   onOpenManual={openManualCapture}
                   onAskWhatIAteToday={handleAskWhatIAteToday}
                   onEditMeal={openEditMeal}
                   onDeleteMeal={handleDeleteMeal}
-                  onClearSamples={handleClearSamples}
+                  onGoToSettings={() => setActiveTab('ajustes')}
                 />
               )}
 
@@ -282,10 +261,7 @@ export function App() {
                 <SettingsView
                   settings={settings}
                   totalMealsCount={meals.length}
-                  hasSampleMeals={hasSampleMeals}
                   onSaveSettings={handleSaveSettings}
-                  onLoadSampleData={handleLoadSamples}
-                  onClearSamples={handleClearSamples}
                   onClearAllMeals={handleClearAllMeals}
                   onDataImported={refreshMeals}
                 />
@@ -308,7 +284,7 @@ export function App() {
             settings={settings}
             onClose={() => setCaptureOpen(false)}
             onSaveMeal={handleSaveMeal}
-            onGoToSettings={() => setActiveTab('ajustes')}
+            onQuickSaveApiKey={handleQuickSaveApiKey}
           />
         )}
       </div>

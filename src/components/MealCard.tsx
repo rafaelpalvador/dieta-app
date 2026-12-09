@@ -13,13 +13,7 @@ export function MealCard({ meal, onEdit, onDelete }: MealCardProps) {
   const [expanded, setExpanded] = useState(false)
 
   const sourceLabel =
-    meal.source === 'gemini'
-      ? 'Analisado com Gemini IA'
-      : meal.source === 'demo'
-        ? meal.isSample
-          ? 'Refeição de exemplo'
-          : 'Análise de demonstração'
-        : 'Lançamento manual'
+    meal.source === 'gemini' ? 'Analisado com Gemini IA' : 'Lançamento manual'
 
   return (
     <article className="meal-card" data-meal-id={meal.id}>
