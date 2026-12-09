@@ -1,3 +1,5 @@
+import { Camera as NativeCamera, CameraResultType, CameraSource } from '@capacitor/camera'
+import { Capacitor } from '@capacitor/core'
 import {
   Camera,
   Image as ImageIcon,
@@ -19,7 +21,11 @@ import {
   sumMacros,
   toLocalDateKey,
 } from '../utils/date'
-import { preparePlateImageFromFile, preparePlateImageFromUrl } from '../utils/image'
+import {
+  preparePlateImageFromDataUrl,
+  preparePlateImageFromFile,
+  preparePlateImageFromUrl,
+} from '../utils/image'
 
 interface CaptureModalProps {
   initialMode: 'photo' | 'manual'
@@ -124,6 +130,44 @@ export function CaptureModal({
       )
     } catch (err) {
       setErrorMessage(err instanceof Error ? err.message : 'Não foi possível ler a imagem.')
+      setStep('pick')
+    }
+  }
+
+  const handlePickPhoto = async (mode: 'camera' | 'gallery') => {
+    if (!Capacitor.isNativePlatform()) {
+      if (mode === 'camera') {
+        cameraInputRef.current?.click()
+      } else {
+        galleryInputRef.current?.click()
+      }
+      return
+    }
+
+    try {
+      const photo = await NativeCamera.getPhoto({
+        source: mode === 'camera' ? CameraSource.Camera : CameraSource.Photos,
+        resultType: CameraResultType.DataUrl,
+        quality: 85,
+        width: 1024,
+        correctOrientation: true,
+        promptLabelHeader: 'Escolher foto do prato',
+        promptLabelPhoto: 'Galeria',
+        promptLabelPicture: 'Tirar foto',
+        promptLabelCancel: 'Cancelar',
+      })
+      if (!photo.dataUrl) return
+      const prepared = await preparePlateImageFromDataUrl(photo.dataUrl)
+      await runAnalysis(
+        prepared.apiBase64,
+        prepared.mimeType,
+        prepared.previewDataUrl,
+        prepared.thumbnailDataUrl
+      )
+    } catch (err) {
+      const message = err instanceof Error ? err.message : String(err)
+      if (/cancel/i.test(message)) return
+      setErrorMessage(message || 'Não foi possível abrir a câmera ou galeria.')
       setStep('pick')
     }
   }
@@ -311,7 +355,7 @@ export function CaptureModal({
                   type="button"
                   id="btn-open-native-camera"
                   className="capture-tile is-primary"
-                  onClick={() => cameraInputRef.current?.click()}
+                  onClick={() => void handlePickPhoto('camera')}
                 >
                   <Camera size={26} />
                   <span>Tirar foto agora</span>
@@ -321,7 +365,7 @@ export function CaptureModal({
                   type="button"
                   id="btn-open-gallery"
                   className="capture-tile"
-                  onClick={() => galleryInputRef.current?.click()}
+                  onClick={() => void handlePickPhoto('gallery')}
                 >
                   <ImageIcon size={26} />
                   <span>Escolher foto</span>

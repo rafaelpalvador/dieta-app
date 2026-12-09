@@ -67,3 +67,16 @@ export async function preparePlateImageFromUrl(url: string): Promise<PreparedPla
   const blob = await response.blob()
   return preparePlateImageFromBlob(blob)
 }
+
+export async function preparePlateImageFromDataUrl(dataUrl: string): Promise<PreparedPlateImage> {
+  const img = await loadImage(dataUrl)
+  const previewDataUrl = renderResizedJpeg(img, 1024, 0.84)
+  const thumbnailDataUrl = renderResizedJpeg(img, 480, 0.76)
+  const apiBase64 = previewDataUrl.split(',')[1] || ''
+  return {
+    apiBase64,
+    mimeType: 'image/jpeg',
+    thumbnailDataUrl,
+    previewDataUrl,
+  }
+}
