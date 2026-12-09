@@ -90,7 +90,7 @@ const PLATE_RESPONSE_SCHEMA = {
   required: ['mealTitle', 'mealType', 'confidence', 'notes', 'items'],
 }
 
-function parseGeminiError(status: number, bodyText: string): string {
+export function parseGeminiError(status: number, bodyText: string): string {
   try {
     const parsed = JSON.parse(bodyText)
     const msg = parsed?.error?.message
@@ -113,7 +113,7 @@ function parseGeminiError(status: number, bodyText: string): string {
   return `Falha ao consultar a Gemini API (HTTP ${status}).`
 }
 
-function extractTextFromResponse(data: unknown): string | undefined {
+export function extractTextFromResponse(data: unknown): string | undefined {
   const parts = (
     data as {
       candidates?: Array<{ content?: { parts?: Array<{ text?: string; thought?: boolean }> } }>
@@ -127,7 +127,7 @@ function extractTextFromResponse(data: unknown): string | undefined {
   return anyText?.text
 }
 
-function parseJsonLoose(rawText: string): unknown {
+export function parseJsonLoose(rawText: string): unknown {
   const trimmed = rawText.trim()
   try {
     return JSON.parse(trimmed)

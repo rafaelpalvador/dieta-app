@@ -7,7 +7,12 @@ const config: CapacitorConfig = {
   android: {
     backgroundColor: '#F7F5F0',
     allowMixedContent: false,
-    adjustMarginsForEdgeToEdge: 'disable',
+  },
+  plugins: {
+    SystemBars: {
+      insetsHandling: 'native',
+      style: 'LIGHT',
+    },
   },
 }
 

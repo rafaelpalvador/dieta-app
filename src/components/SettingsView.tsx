@@ -1,5 +1,6 @@
 import {
   CheckCircle2,
+  ClipboardPaste,
   Database,
   Download,
   Droplets,
@@ -20,6 +21,7 @@ import {
   fetchAvailableGeminiModels,
   testGeminiConnection,
 } from '../services/gemini'
+import { readClipboardText } from '../utils/clipboard'
 import type {
   ActivityLevel,
   AppSettings,
@@ -79,7 +81,7 @@ export function SettingsView({
     }
     return [{ id: settings.geminiModel, label: settings.geminiModel }, ...CURATED_GEMINI_MODELS]
   })
-  const [showKey, setShowKey] = useState(false)
+  const [showKey, setShowKey] = useState(() => !settings.geminiApiKey)
 
   // Manual daily goals state
   const [calories, setCalories] = useState(String(settings.goals.calories))
@@ -99,6 +101,34 @@ export function SettingsView({
   } | null>(null)
 
   const importInputRef = useRef<HTMLInputElement | null>(null)
+
+  const handlePasteApiKey = async () => {
+    setApiFeedback(null)
+    try {
+      const pasted = await readClipboardText()
+      if (!pasted) {
+        setApiFeedback({
+          kind: 'error',
+          text: 'A área de transferência está vazia. Copie sua chave no Google AI Studio primeiro.',
+        })
+        return
+      }
+      setApiKey(pasted)
+      setShowKey(true)
+      setApiFeedback({
+        kind: 'success',
+        text: 'Chave colada! Agora toque em Testar ou Salvar chave.',
+      })
+    } catch (err) {
+      setApiFeedback({
+        kind: 'error',
+        text:
+          err instanceof Error
+            ? err.message
+            : 'Segure o dedo no campo de texto e toque em Colar.',
+      })
+    }
+  }
 
   const parsedWeight = Number(weightKg.replace(',', '.'))
   const parsedHeight = Number(heightCm.replace(',', '.'))
@@ -544,16 +574,31 @@ export function SettingsView({
               <input
                 id="gemini-api-key"
                 type={showKey ? 'text' : 'password'}
+                inputMode="text"
                 className="text-input"
                 value={apiKey}
                 onChange={(e) => setApiKey(e.target.value)}
                 placeholder="AIza..."
                 autoComplete="off"
+                autoCorrect="off"
+                autoCapitalize="none"
                 spellCheck={false}
               />
               <button
                 type="button"
+                id="btn-paste-api-key"
+                className="btn-secondary"
+                style={{ padding: '0 12px', minHeight: 44, flexShrink: 0 }}
+                onClick={() => void handlePasteApiKey()}
+                aria-label="Colar chave da área de transferência"
+              >
+                <ClipboardPaste size={16} />
+                Colar
+              </button>
+              <button
+                type="button"
                 className="icon-btn"
+                style={{ width: 44, height: 44, flexShrink: 0 }}
                 onClick={() => setShowKey((s) => !s)}
                 aria-label={showKey ? 'Ocultar chave' : 'Mostrar chave'}
               >

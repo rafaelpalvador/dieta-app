@@ -11,11 +11,11 @@ export const ACTIVITY_OPTIONS: Array<{
   detail: string
   factor: number
 }> = [
-  { value: 'sedentario', label: 'Sedentário', detail: 'Pouco ou nenhum exercício', factor: 1.2 },
-  { value: 'leve', label: 'Leve', detail: 'Treino leve 1–3x/semana', factor: 1.375 },
-  { value: 'moderado', label: 'Moderado', detail: 'Treino moderado 3–5x/semana', factor: 1.55 },
-  { value: 'intenso', label: 'Intenso', detail: 'Treino pesado 6–7x/semana', factor: 1.725 },
-  { value: 'muito_intenso', label: 'Atleta / Muito intenso', detail: 'Treino 2x/dia ou trabalho físico', factor: 1.9 },
+  { value: 'sedentario', label: 'Sedentário', detail: 'Pouco exercício', factor: 1.2 },
+  { value: 'leve', label: 'Leve', detail: 'Treino 1–3x/sem', factor: 1.375 },
+  { value: 'moderado', label: 'Moderado', detail: 'Treino 3–5x/sem', factor: 1.55 },
+  { value: 'intenso', label: 'Intenso', detail: 'Treino 6–7x/sem', factor: 1.725 },
+  { value: 'muito_intenso', label: 'Atleta', detail: '2x/dia ou trabalho físico', factor: 1.9 },
 ]
 
 export const OBJECTIVE_OPTIONS: Array<{

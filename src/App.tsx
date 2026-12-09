@@ -55,6 +55,39 @@ export function App() {
   }, [activeTab])
 
   useEffect(() => {
+    const updateKeyboardState = () => {
+      const vv = window.visualViewport
+      if (!vv) return
+      const shrunk = window.innerHeight - vv.height > 140
+      document.body.classList.toggle('keyboard-open', shrunk)
+    }
+
+    const onFocusIn = (e: FocusEvent) => {
+      const target = e.target as HTMLElement | null
+      if (!target) return
+      if (target.tagName === 'INPUT' || target.tagName === 'TEXTAREA') {
+        window.setTimeout(() => {
+          target.scrollIntoView({ behavior: 'smooth', block: 'center' })
+        }, 220)
+      }
+    }
+
+    const onFocusOut = () => {
+      window.setTimeout(updateKeyboardState, 120)
+    }
+
+    window.visualViewport?.addEventListener('resize', updateKeyboardState)
+    document.addEventListener('focusin', onFocusIn)
+    document.addEventListener('focusout', onFocusOut)
+    return () => {
+      window.visualViewport?.removeEventListener('resize', updateKeyboardState)
+      document.removeEventListener('focusin', onFocusIn)
+      document.removeEventListener('focusout', onFocusOut)
+      document.body.classList.remove('keyboard-open')
+    }
+  }, [])
+
+  useEffect(() => {
     let active = true
     async function bootstrap() {
       try {

@@ -2,6 +2,7 @@ import { Camera as NativeCamera, CameraResultType, CameraSource } from '@capacit
 import { Capacitor } from '@capacitor/core'
 import {
   Camera,
+  ClipboardPaste,
   Image as ImageIcon,
   KeyRound,
   Plus,
@@ -14,6 +15,7 @@ import { useRef, useState } from 'react'
 import { QUICK_BRAZILIAN_FOODS } from '../data/brazilianFoods'
 import { analyzePlatePhoto, testGeminiConnection } from '../services/gemini'
 import type { AppSettings, FoodItem, MealEntry, MealType } from '../types/diet'
+import { readClipboardText } from '../utils/clipboard'
 import {
   createId,
   guessMealTypeByHour,
@@ -357,16 +359,49 @@ export function CaptureModal({
                     </a>{' '}
                     e cole abaixo (fica salva só no seu aparelho).
                   </p>
-                  <input
-                    id="inline-gemini-key"
-                    type="password"
-                    className="text-input"
-                    value={inlineKey}
-                    onChange={(e) => setInlineKey(e.target.value)}
-                    placeholder="Cole sua chave AIza..."
-                    autoComplete="off"
-                    spellCheck={false}
-                  />
+                  <div className="input-with-btn">
+                    <input
+                      id="inline-gemini-key"
+                      type="text"
+                      inputMode="text"
+                      className="text-input"
+                      value={inlineKey}
+                      onChange={(e) => setInlineKey(e.target.value)}
+                      placeholder="Cole sua chave AIza..."
+                      autoComplete="off"
+                      autoCorrect="off"
+                      autoCapitalize="none"
+                      spellCheck={false}
+                    />
+                    <button
+                      type="button"
+                      id="btn-paste-inline-key"
+                      className="btn-secondary"
+                      style={{ padding: '0 12px', minHeight: 44, flexShrink: 0 }}
+                      onClick={async () => {
+                        setErrorMessage(null)
+                        try {
+                          const text = await readClipboardText()
+                          if (!text) {
+                            setErrorMessage(
+                              'Área de transferência vazia. Copie sua chave no Google AI Studio primeiro.'
+                            )
+                            return
+                          }
+                          setInlineKey(text)
+                        } catch (err) {
+                          setErrorMessage(
+                            err instanceof Error
+                              ? err.message
+                              : 'Segure o dedo no campo e toque em Colar.'
+                          )
+                        }
+                      }}
+                    >
+                      <ClipboardPaste size={16} />
+                      Colar
+                    </button>
+                  </div>
                   <button
                     type="submit"
                     id="btn-activate-inline-key"

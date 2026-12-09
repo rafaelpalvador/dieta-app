@@ -1287,6 +1287,14 @@ img {
   padding: 8px 8px calc(10px + var(--safe-bottom));
 }
 
+body.keyboard-open .bottom-nav-wrap {
+  display: none;
+}
+
+body.keyboard-open .app-main {
+  padding-bottom: 24px;
+}
+
 .bottom-nav {
   display: grid;
   grid-template-columns: repeat(2, 1fr) 64px repeat(2, 1fr);

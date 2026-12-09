@@ -35,7 +35,10 @@ export function AssistantView({
   const hasGemini = Boolean(settings.geminiApiKey.trim())
 
   useEffect(() => {
-    bottomRef.current?.scrollIntoView({ behavior: 'smooth', block: 'end' })
+    const timer = window.setTimeout(() => {
+      bottomRef.current?.scrollIntoView({ behavior: 'smooth', block: 'end' })
+    }, 60)
+    return () => window.clearTimeout(timer)
   }, [messages.length, isThinking])
 
   const handleSubmit = async (e: React.FormEvent) => {

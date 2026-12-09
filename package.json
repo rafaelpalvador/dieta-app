@@ -7,11 +7,13 @@
     "dev": "vite",
     "build": "tsc -b && vite build",
     "lint": "oxlint",
+    "test": "vitest run",
     "preview": "vite preview"
   },
   "dependencies": {
     "@capacitor/android": "^8.6.3",
     "@capacitor/camera": "^8.2.7",
+    "@capacitor/clipboard": "^8.0.1",
     "@capacitor/core": "^8.6.3",
     "lucide-react": "^1.89.0",
     "react": "^19.3.1",
@@ -25,6 +27,7 @@
     "@vitejs/plugin-react": "^6.3.0",
     "oxlint": "^1.94.0",
     "typescript": "~7.0.2",
-    "vite": "^8.4.0"
+    "vite": "^8.4.0",
+    "vitest": "^5.1.2"
   }
 }
