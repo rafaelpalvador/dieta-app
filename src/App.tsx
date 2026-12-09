@@ -129,17 +129,18 @@ export function App() {
             meals,
             settings.goals,
             settings.geminiApiKey,
-            settings.geminiModel
+            settings.geminiModel,
+            settings.profile
           )
           mode = 'gemini'
         } catch (err) {
-          const fallback = answerLocally(question, meals, settings.goals)
+          const fallback = answerLocally(question, meals, settings.goals, settings.profile)
           const errDetail = err instanceof Error ? err.message : 'erro de conexão'
           answerText = `${fallback}\n\n(Respondido offline porque a Gemini API retornou: ${errDetail})`
           mode = 'local'
         }
       } else {
-        answerText = answerLocally(question, meals, settings.goals)
+        answerText = answerLocally(question, meals, settings.goals, settings.profile)
       }
 
       const assistantMsg: ChatMessage = {
@@ -189,6 +190,7 @@ export function App() {
 
   const hasApiKey = Boolean(settings.geminiApiKey.trim())
   const todayLabel = formatFullDatePtBr(todayKey)
+  const firstName = settings.profile?.name?.trim().split(/\s+/)[0]
 
   return (
     <div className="app-viewport">
@@ -198,7 +200,9 @@ export function App() {
             <img src="./icons/icon-192.png" alt="PratoCerto" className="brand-icon" />
             <div>
               <h1 className="brand-title">PratoCerto</h1>
-              <p className="header-date">{todayLabel}</p>
+              <p className="header-date">
+                {firstName ? `${firstName} · ${todayLabel}` : todayLabel}
+              </p>
             </div>
           </div>
 
@@ -225,6 +229,7 @@ export function App() {
                   todayKey={todayKey}
                   meals={meals}
                   goals={settings.goals}
+                  profile={settings.profile}
                   hasApiKey={hasApiKey}
                   onOpenCamera={openPhotoCapture}
                   onOpenManual={openManualCapture}

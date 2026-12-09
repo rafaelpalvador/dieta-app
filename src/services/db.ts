@@ -152,6 +152,25 @@ export function loadSettings(): AppSettings {
     const migratedModel =
       !rawModel || DEPRECATED_MODELS.has(rawModel) ? DEFAULT_GEMINI_MODEL : rawModel
 
+    const rawProfile = parsed.profile
+    const validProfile =
+      rawProfile &&
+      Number(rawProfile.weightKg) > 0 &&
+      Number(rawProfile.heightCm) > 0 &&
+      Number(rawProfile.age) > 0
+        ? {
+            name: typeof rawProfile.name === 'string' ? rawProfile.name : undefined,
+            sex: rawProfile.sex === 'feminino' ? ('feminino' as const) : ('masculino' as const),
+            age: Number(rawProfile.age),
+            weightKg: Number(rawProfile.weightKg),
+            heightCm: Number(rawProfile.heightCm),
+            targetWeightKg:
+              Number(rawProfile.targetWeightKg) > 0 ? Number(rawProfile.targetWeightKg) : undefined,
+            activityLevel: rawProfile.activityLevel || 'moderado',
+            objective: rawProfile.objective || 'manter',
+          }
+        : undefined
+
     return {
       geminiApiKey: typeof parsed.geminiApiKey === 'string' ? parsed.geminiApiKey : '',
       geminiModel: migratedModel,
@@ -161,6 +180,7 @@ export function loadSettings(): AppSettings {
         carbs: Number(parsed.goals?.carbs) || DEFAULT_SETTINGS.goals.carbs,
         fat: Number(parsed.goals?.fat) || DEFAULT_SETTINGS.goals.fat,
       },
+      profile: validProfile,
     }
   } catch {
     return DEFAULT_SETTINGS
@@ -175,6 +195,7 @@ export interface DietBackupPayload {
   version: 1
   exportedAt: string
   goals: AppSettings['goals']
+  profile?: AppSettings['profile']
   meals: MealEntry[]
 }
 
@@ -184,6 +205,7 @@ export async function createBackupJson(settings: AppSettings): Promise<string> {
     version: 1,
     exportedAt: new Date().toISOString(),
     goals: settings.goals,
+    profile: settings.profile,
     meals,
   }
   return JSON.stringify(payload, null, 2)
@@ -191,7 +213,7 @@ export async function createBackupJson(settings: AppSettings): Promise<string> {
 
 export async function restoreBackupJson(
   jsonText: string
-): Promise<{ importedMeals: number; goals?: AppSettings['goals'] }> {
+): Promise<{ importedMeals: number; goals?: AppSettings['goals']; profile?: AppSettings['profile'] }> {
   const parsed = JSON.parse(jsonText) as Partial<DietBackupPayload>
   if (!parsed || !Array.isArray(parsed.meals)) {
     throw new Error('Arquivo de backup inválido: lista de refeições não encontrada.')
@@ -204,5 +226,6 @@ export async function restoreBackupJson(
   return {
     importedMeals: validMeals.length,
     goals: parsed.goals,
+    profile: parsed.profile,
   }
 }

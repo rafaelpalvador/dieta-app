@@ -1,12 +1,22 @@
-import { Camera, KeyRound, MessageCircle, Plus, Sparkles } from 'lucide-react'
-import type { DailyGoals, MealEntry } from '../types/diet'
+import {
+  Camera,
+  Droplets,
+  KeyRound,
+  MessageCircle,
+  Plus,
+  Sparkles,
+  UserRound,
+} from 'lucide-react'
+import type { DailyGoals, MealEntry, UserProfile } from '../types/diet'
 import { sumMeals } from '../utils/date'
+import { calculateNutritionPlan, getObjectiveLabel } from '../utils/nutrition'
 import { MealCard } from './MealCard'
 
 interface TodayViewProps {
   todayKey: string
   meals: MealEntry[]
   goals: DailyGoals
+  profile?: UserProfile
   hasApiKey: boolean
   onOpenCamera: () => void
   onOpenManual: () => void
@@ -23,6 +33,7 @@ export function TodayView({
   todayKey,
   meals,
   goals,
+  profile,
   hasApiKey,
   onOpenCamera,
   onOpenManual,
@@ -45,9 +56,11 @@ export function TodayView({
   const carbsPct = Math.min(100, Math.round((totals.carbs / Math.max(1, goals.carbs)) * 100))
   const fatPct = Math.min(100, Math.round((totals.fat / Math.max(1, goals.fat)) * 100))
 
+  const plan = profile ? calculateNutritionPlan(profile) : null
+
   return (
     <>
-      {!hasApiKey && (
+      {!hasApiKey ? (
         <div className="sample-banner" role="status">
           <span style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
             <KeyRound size={15} color="var(--brand)" style={{ flexShrink: 0 }} />
@@ -65,7 +78,24 @@ export function TodayView({
             Configurar
           </button>
         </div>
-      )}
+      ) : !profile ? (
+        <div className="sample-banner" role="status">
+          <span style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
+            <UserRound size={15} color="var(--brand)" style={{ flexShrink: 0 }} />
+            <span>
+              Informe <strong>peso e altura</strong> para calcular sua necessidade diária ideal.
+            </span>
+          </span>
+          <button
+            type="button"
+            id="btn-setup-profile-banner"
+            className="section-action"
+            onClick={onGoToSettings}
+          >
+            Calcular
+          </button>
+        </div>
+      ) : null}
 
       <section className="surface-card" aria-label="Resumo calórico de hoje">
         <div className="summary-hero">
@@ -139,6 +169,21 @@ export function TodayView({
             </div>
           </div>
         </div>
+
+        {profile && plan && (
+          <div className="today-profile-strip tabular-nums">
+            <span>
+              {profile.weightKg} kg · IMC {plan.bmi}
+            </span>
+            <span aria-hidden="true">·</span>
+            <span style={{ display: 'inline-flex', alignItems: 'center', gap: 3 }}>
+              <Droplets size={12} color="var(--brand)" />
+              {plan.waterLiters}L água/dia
+            </span>
+            <span aria-hidden="true">·</span>
+            <span>{getObjectiveLabel(profile.objective)}</span>
+          </div>
+        )}
       </section>
 
       <button

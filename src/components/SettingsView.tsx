@@ -2,6 +2,7 @@ import {
   CheckCircle2,
   Database,
   Download,
+  Droplets,
   Eye,
   EyeOff,
   KeyRound,
@@ -9,8 +10,9 @@ import {
   Target,
   Trash2,
   Upload,
+  UserRound,
 } from 'lucide-react'
-import { useRef, useState } from 'react'
+import { useMemo, useRef, useState } from 'react'
 import { GOAL_PRESETS } from '../data/brazilianFoods'
 import { createBackupJson, restoreBackupJson } from '../services/db'
 import {
@@ -18,7 +20,19 @@ import {
   fetchAvailableGeminiModels,
   testGeminiConnection,
 } from '../services/gemini'
-import type { AppSettings, GeminiModelOption } from '../types/diet'
+import type {
+  ActivityLevel,
+  AppSettings,
+  BiologicalSex,
+  DietObjective,
+  GeminiModelOption,
+  UserProfile,
+} from '../types/diet'
+import {
+  ACTIVITY_OPTIONS,
+  calculateNutritionPlan,
+  OBJECTIVE_OPTIONS,
+} from '../utils/nutrition'
 
 interface SettingsViewProps {
   settings: AppSettings
@@ -35,6 +49,28 @@ export function SettingsView({
   onClearAllMeals,
   onDataImported,
 }: SettingsViewProps) {
+  // Personal profile state
+  const [name, setName] = useState(settings.profile?.name ?? '')
+  const [sex, setSex] = useState<BiologicalSex>(settings.profile?.sex ?? 'masculino')
+  const [age, setAge] = useState(String(settings.profile?.age ?? 28))
+  const [weightKg, setWeightKg] = useState(
+    settings.profile?.weightKg ? String(settings.profile.weightKg) : ''
+  )
+  const [heightCm, setHeightCm] = useState(
+    settings.profile?.heightCm ? String(settings.profile.heightCm) : ''
+  )
+  const [targetWeightKg, setTargetWeightKg] = useState(
+    settings.profile?.targetWeightKg ? String(settings.profile.targetWeightKg) : ''
+  )
+  const [activityLevel, setActivityLevel] = useState<ActivityLevel>(
+    settings.profile?.activityLevel ?? 'moderado'
+  )
+  const [objective, setObjective] = useState<DietObjective>(
+    settings.profile?.objective ?? 'emagrecer'
+  )
+  const [profileFeedback, setProfileFeedback] = useState<string | null>(null)
+
+  // Gemini API state
   const [apiKey, setApiKey] = useState(settings.geminiApiKey)
   const [model, setModel] = useState<string>(settings.geminiModel)
   const [modelOptions, setModelOptions] = useState<GeminiModelOption[]>(() => {
@@ -45,6 +81,7 @@ export function SettingsView({
   })
   const [showKey, setShowKey] = useState(false)
 
+  // Manual daily goals state
   const [calories, setCalories] = useState(String(settings.goals.calories))
   const [protein, setProtein] = useState(String(settings.goals.protein))
   const [carbs, setCarbs] = useState(String(settings.goals.carbs))
@@ -63,16 +100,78 @@ export function SettingsView({
 
   const importInputRef = useRef<HTMLInputElement | null>(null)
 
-  const buildNextSettings = (overrideModel?: string): AppSettings => ({
+  const parsedWeight = Number(weightKg.replace(',', '.'))
+  const parsedHeight = Number(heightCm.replace(',', '.'))
+  const parsedAge = Number(age)
+  const parsedTargetWeight = Number(targetWeightKg.replace(',', '.'))
+
+  const isProfileValid =
+    parsedWeight >= 30 &&
+    parsedWeight <= 300 &&
+    parsedHeight >= 120 &&
+    parsedHeight <= 230 &&
+    parsedAge >= 14 &&
+    parsedAge <= 100
+
+  const draftProfile: UserProfile | undefined = useMemo(() => {
+    if (!isProfileValid) return undefined
+    return {
+      name: name.trim() || undefined,
+      sex,
+      age: Math.round(parsedAge),
+      weightKg: Math.round(parsedWeight * 10) / 10,
+      heightCm: Math.round(parsedHeight),
+      targetWeightKg:
+        parsedTargetWeight >= 30 && parsedTargetWeight <= 300
+          ? Math.round(parsedTargetWeight * 10) / 10
+          : undefined,
+      activityLevel,
+      objective,
+    }
+  }, [
+    isProfileValid,
+    name,
+    sex,
+    parsedAge,
+    parsedWeight,
+    parsedHeight,
+    parsedTargetWeight,
+    activityLevel,
+    objective,
+  ])
+
+  const livePlan = useMemo(
+    () => (draftProfile ? calculateNutritionPlan(draftProfile) : null),
+    [draftProfile]
+  )
+
+  const buildNextSettings = (overrides?: Partial<AppSettings>): AppSettings => ({
     geminiApiKey: apiKey.trim(),
-    geminiModel: overrideModel || model,
+    geminiModel: model,
     goals: {
       calories: Math.max(800, Math.round(Number(calories) || settings.goals.calories)),
       protein: Math.max(30, Math.round(Number(protein) || settings.goals.protein)),
       carbs: Math.max(20, Math.round(Number(carbs) || settings.goals.carbs)),
       fat: Math.max(20, Math.round(Number(fat) || settings.goals.fat)),
     },
+    profile: settings.profile,
+    ...overrides,
   })
+
+  const handleSaveProfileAndApply = (e: React.FormEvent) => {
+    e.preventDefault()
+    if (!draftProfile || !livePlan) return
+    const nextGoals = livePlan.recommendedGoals
+    setCalories(String(nextGoals.calories))
+    setProtein(String(nextGoals.protein))
+    setCarbs(String(nextGoals.carbs))
+    setFat(String(nextGoals.fat))
+    onSaveSettings(buildNextSettings({ profile: draftProfile, goals: nextGoals }))
+    setProfileFeedback(
+      `Perfil salvo! Metas ajustadas para ${nextGoals.calories} kcal e ${nextGoals.protein}g de proteína.`
+    )
+    setTimeout(() => setProfileFeedback(null), 3500)
+  }
 
   const handleSaveApi = (e: React.FormEvent) => {
     e.preventDefault()
@@ -94,7 +193,7 @@ export function SettingsView({
       setModelOptions(live)
       if (!live.some((m) => m.id === model) && live[0]) {
         setModel(live[0].id)
-        onSaveSettings(buildNextSettings(live[0].id))
+        onSaveSettings(buildNextSettings({ geminiModel: live[0].id }))
       }
       setApiFeedback({
         kind: 'success',
@@ -116,7 +215,7 @@ export function SettingsView({
     try {
       const result = await testGeminiConnection(apiKey, model)
       setModel(result.modelUsed)
-      onSaveSettings(buildNextSettings(result.modelUsed))
+      onSaveSettings(buildNextSettings({ geminiModel: result.modelUsed }))
       try {
         const live = await fetchAvailableGeminiModels(apiKey)
         setModelOptions(live)
@@ -146,10 +245,7 @@ export function SettingsView({
     setProtein(String(presetGoals.protein))
     setCarbs(String(presetGoals.carbs))
     setFat(String(presetGoals.fat))
-    onSaveSettings({
-      ...buildNextSettings(),
-      goals: presetGoals,
-    })
+    onSaveSettings(buildNextSettings({ goals: presetGoals }))
     setGoalsFeedback('Preset de metas aplicado!')
     setTimeout(() => setGoalsFeedback(null), 2400)
   }
@@ -176,12 +272,29 @@ export function SettingsView({
     try {
       const text = await file.text()
       const result = await restoreBackupJson(text)
+      const overrides: Partial<AppSettings> = {}
       if (result.goals) {
         setCalories(String(result.goals.calories))
         setProtein(String(result.goals.protein))
         setCarbs(String(result.goals.carbs))
         setFat(String(result.goals.fat))
-        onSaveSettings({ ...buildNextSettings(), goals: result.goals })
+        overrides.goals = result.goals
+      }
+      if (result.profile) {
+        setName(result.profile.name ?? '')
+        setSex(result.profile.sex)
+        setAge(String(result.profile.age))
+        setWeightKg(String(result.profile.weightKg))
+        setHeightCm(String(result.profile.heightCm))
+        setTargetWeightKg(
+          result.profile.targetWeightKg ? String(result.profile.targetWeightKg) : ''
+        )
+        setActivityLevel(result.profile.activityLevel)
+        setObjective(result.profile.objective)
+        overrides.profile = result.profile
+      }
+      if (overrides.goals || overrides.profile) {
+        onSaveSettings(buildNextSettings(overrides))
       }
       await onDataImported()
       setDataFeedback({
@@ -200,6 +313,220 @@ export function SettingsView({
 
   return (
     <>
+      <section className="surface-card" aria-label="Perfil pessoal e cálculo nutricional">
+        <div className="section-header">
+          <h2 className="section-title" style={{ display: 'flex', alignItems: 'center', gap: 7 }}>
+            <UserRound size={16} color="var(--brand)" />
+            Seu Perfil & Necessidade Diária
+          </h2>
+        </div>
+
+        <form className="form-stack" onSubmit={handleSaveProfileAndApply}>
+          <p className="field-hint">
+            Informe seus dados para calcular automaticamente gasto calórico (Mifflin-St Jeor), IMC,
+            proteína ideal e água diária.
+          </p>
+
+          <div className="goals-grid">
+            <div className="field-group">
+              <label htmlFor="profile-name" className="field-label">
+                Nome (opcional)
+              </label>
+              <input
+                id="profile-name"
+                type="text"
+                className="text-input"
+                value={name}
+                onChange={(e) => setName(e.target.value)}
+                placeholder="Ex: Rafael"
+              />
+            </div>
+
+            <div className="field-group">
+              <span className="field-label">Sexo biológico</span>
+              <div className="segmented-two" role="radiogroup" aria-label="Sexo biológico">
+                <button
+                  type="button"
+                  role="radio"
+                  aria-checked={sex === 'masculino'}
+                  className={`segmented-btn ${sex === 'masculino' ? 'is-active' : ''}`}
+                  onClick={() => setSex('masculino')}
+                >
+                  Masc.
+                </button>
+                <button
+                  type="button"
+                  role="radio"
+                  aria-checked={sex === 'feminino'}
+                  className={`segmented-btn ${sex === 'feminino' ? 'is-active' : ''}`}
+                  onClick={() => setSex('feminino')}
+                >
+                  Fem.
+                </button>
+              </div>
+            </div>
+          </div>
+
+          <div className="goals-grid">
+            <div className="field-group">
+              <label htmlFor="profile-weight" className="field-label">
+                Peso atual (kg)
+              </label>
+              <input
+                id="profile-weight"
+                type="number"
+                inputMode="decimal"
+                step="0.1"
+                className="text-input tabular-nums"
+                value={weightKg}
+                onChange={(e) => setWeightKg(e.target.value)}
+                placeholder="Ex: 78"
+                min={30}
+                max={300}
+              />
+            </div>
+
+            <div className="field-group">
+              <label htmlFor="profile-height" className="field-label">
+                Altura (cm)
+              </label>
+              <input
+                id="profile-height"
+                type="number"
+                inputMode="numeric"
+                className="text-input tabular-nums"
+                value={heightCm}
+                onChange={(e) => setHeightCm(e.target.value)}
+                placeholder="Ex: 175"
+                min={120}
+                max={230}
+              />
+            </div>
+
+            <div className="field-group">
+              <label htmlFor="profile-age" className="field-label">
+                Idade (anos)
+              </label>
+              <input
+                id="profile-age"
+                type="number"
+                inputMode="numeric"
+                className="text-input tabular-nums"
+                value={age}
+                onChange={(e) => setAge(e.target.value)}
+                placeholder="Ex: 28"
+                min={14}
+                max={100}
+              />
+            </div>
+
+            <div className="field-group">
+              <label htmlFor="profile-target-weight" className="field-label">
+                Peso alvo (kg)
+              </label>
+              <input
+                id="profile-target-weight"
+                type="number"
+                inputMode="decimal"
+                step="0.1"
+                className="text-input tabular-nums"
+                value={targetWeightKg}
+                onChange={(e) => setTargetWeightKg(e.target.value)}
+                placeholder="Opcional"
+                min={30}
+                max={300}
+              />
+            </div>
+          </div>
+
+          <div className="field-group">
+            <label htmlFor="profile-activity" className="field-label">
+              Nível de atividade física
+            </label>
+            <select
+              id="profile-activity"
+              className="select-input"
+              value={activityLevel}
+              onChange={(e) => setActivityLevel(e.target.value as ActivityLevel)}
+            >
+              {ACTIVITY_OPTIONS.map((opt) => (
+                <option key={opt.value} value={opt.value}>
+                  {opt.label} — {opt.detail}
+                </option>
+              ))}
+            </select>
+          </div>
+
+          <div className="field-group">
+            <span className="field-label">Objetivo</span>
+            <div className="preset-row" role="radiogroup" aria-label="Objetivo da dieta">
+              {OBJECTIVE_OPTIONS.map((opt) => (
+                <button
+                  key={opt.value}
+                  type="button"
+                  role="radio"
+                  aria-checked={objective === opt.value}
+                  className={`preset-btn ${objective === opt.value ? 'is-selected' : ''}`}
+                  onClick={() => setObjective(opt.value)}
+                >
+                  <span className="preset-btn-title">{opt.label}</span>
+                  <span className="preset-btn-sub">{opt.detail}</span>
+                </button>
+              ))}
+            </div>
+          </div>
+
+          {livePlan && (
+            <div className="profile-plan-box" aria-live="polite">
+              <div className="profile-plan-metrics tabular-nums">
+                <div className="profile-metric-cell">
+                  <span className="profile-metric-label">IMC</span>
+                  <strong className="profile-metric-val">{livePlan.bmi}</strong>
+                  <span className="profile-metric-sub">{livePlan.bmiCategory}</span>
+                </div>
+                <div className="profile-metric-cell">
+                  <span className="profile-metric-label">Gasto diário</span>
+                  <strong className="profile-metric-val">{livePlan.tdee}</strong>
+                  <span className="profile-metric-sub">TMB {livePlan.bmr} kcal</span>
+                </div>
+                <div className="profile-metric-cell">
+                  <span className="profile-metric-label">Água/dia</span>
+                  <strong className="profile-metric-val">
+                    <Droplets size={13} style={{ verticalAlign: 'middle', marginRight: 2 }} />
+                    {livePlan.waterLiters}L
+                  </strong>
+                  <span className="profile-metric-sub">35 ml/kg</span>
+                </div>
+              </div>
+
+              <div className="profile-plan-target tabular-nums">
+                <span>Necessidade recomendada para seu objetivo:</span>
+                <strong>
+                  {livePlan.recommendedGoals.calories} kcal · {livePlan.recommendedGoals.protein}g P ·{' '}
+                  {livePlan.recommendedGoals.carbs}g C · {livePlan.recommendedGoals.fat}g G
+                </strong>
+              </div>
+            </div>
+          )}
+
+          {profileFeedback && (
+            <div className="feedback-banner success" role="status">
+              <CheckCircle2 size={14} style={{ verticalAlign: 'middle', marginRight: 6 }} />
+              {profileFeedback}
+            </div>
+          )}
+
+          <button
+            type="submit"
+            id="btn-save-profile"
+            className="btn-primary"
+            disabled={!isProfileValid}
+          >
+            Salvar perfil e aplicar metas
+          </button>
+        </form>
+      </section>
+
       <section className="surface-card" aria-label="Configuração da Gemini API">
         <div className="section-header">
           <h2 className="section-title" style={{ display: 'flex', alignItems: 'center', gap: 7 }}>
@@ -308,7 +635,7 @@ export function SettingsView({
         <div className="section-header">
           <h2 className="section-title" style={{ display: 'flex', alignItems: 'center', gap: 7 }}>
             <Target size={16} color="var(--brand)" />
-            Metas diárias
+            Ajuste fino das metas diárias
           </h2>
         </div>
 
@@ -403,7 +730,7 @@ export function SettingsView({
           )}
 
           <button type="submit" id="btn-save-goals" className="btn-primary">
-            Salvar metas
+            Salvar metas manuais
           </button>
         </form>
       </section>
@@ -418,8 +745,8 @@ export function SettingsView({
 
         <div className="form-stack">
           <p className="field-hint">
-            Todo o seu histórico e fotos ficam salvos localmente no aparelho — funciona mesmo sem
-            internet.
+            Todo o seu histórico, perfil e fotos ficam salvos localmente no aparelho — funciona
+            mesmo sem internet.
           </p>
 
           <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 8 }}>

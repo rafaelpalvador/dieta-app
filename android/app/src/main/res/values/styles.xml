@@ -11,8 +11,9 @@
     <style name="AppTheme.NoActionBar" parent="Theme.AppCompat.Light.NoActionBar">
         <item name="windowActionBar">false</item>
         <item name="windowNoTitle">true</item>
-        <item name="android:background">@null</item>
-        <item name="android:statusBarColor">@color/colorPrimary</item>
+        <item name="android:windowBackground">@color/canvasWarm</item>
+        <item name="android:statusBarColor">@color/canvasWarm</item>
+        <item name="android:windowLightStatusBar">true</item>
         <item name="android:navigationBarColor">@color/canvasWarm</item>
         <item name="android:windowLightNavigationBar">true</item>
     </style>

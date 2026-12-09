@@ -16,10 +16,10 @@ interface AssistantViewProps {
 const QUICK_QUESTIONS = [
   'O que comi hoje?',
   'Quanto falta de proteína hoje?',
+  'Qual minha necessidade diária?',
   'Resumo da minha semana',
   'O que posso comer no jantar?',
   'O que comi ontem?',
-  'Qual foi minha refeição mais calórica?',
 ]
 
 export function AssistantView({

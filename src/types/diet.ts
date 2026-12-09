@@ -39,6 +39,37 @@ export interface DailyGoals {
   fat: number
 }
 
+export type BiologicalSex = 'masculino' | 'feminino'
+
+export type ActivityLevel =
+  | 'sedentario'
+  | 'leve'
+  | 'moderado'
+  | 'intenso'
+  | 'muito_intenso'
+
+export type DietObjective = 'emagrecer' | 'manter' | 'ganhar'
+
+export interface UserProfile {
+  name?: string
+  sex: BiologicalSex
+  age: number
+  weightKg: number
+  heightCm: number
+  targetWeightKg?: number
+  activityLevel: ActivityLevel
+  objective: DietObjective
+}
+
+export interface NutritionPlan {
+  bmi: number
+  bmiCategory: string
+  bmr: number
+  tdee: number
+  waterLiters: number
+  recommendedGoals: DailyGoals
+}
+
 export interface GeminiModelOption {
   id: string
   label: string
@@ -48,6 +79,7 @@ export interface AppSettings {
   geminiApiKey: string
   geminiModel: string
   goals: DailyGoals
+  profile?: UserProfile
 }
 
 export interface ChatMessage {

@@ -1,4 +1,4 @@
-import type { DailyGoals, MealEntry } from '../types/diet'
+import type { DailyGoals, MealEntry, UserProfile } from '../types/diet'
 import {
   addDays,
   formatFullDatePtBr,
@@ -8,6 +8,11 @@ import {
   sumMeals,
   toLocalDateKey,
 } from '../utils/date'
+import {
+  calculateNutritionPlan,
+  getActivityLabel,
+  getObjectiveLabel,
+} from '../utils/nutrition'
 
 function normalizeText(text: string): string {
   return text
@@ -69,10 +74,41 @@ function formatDayBreakdown(dateKey: string, meals: MealEntry[], goals: DailyGoa
   return lines.join('\n')
 }
 
-export function answerLocally(question: string, meals: MealEntry[], goals: DailyGoals): string {
+export function answerLocally(
+  question: string,
+  meals: MealEntry[],
+  goals: DailyGoals,
+  profile?: UserProfile
+): string {
   const q = normalizeText(question)
   const todayKey = toLocalDateKey(new Date())
   const yesterdayKey = addDays(todayKey, -1)
+
+  // 0. Daily needs / profile / BMI / water
+  if (
+    q.includes('necessidade') ||
+    q.includes('preciso comer') ||
+    q.includes('imc') ||
+    q.includes('tmb') ||
+    q.includes('agua') ||
+    q.includes('meu perfil')
+  ) {
+    if (!profile) {
+      return `Suas metas atuais são ${goals.calories} kcal, ${goals.protein}g de proteína, ${goals.carbs}g de carboidrato e ${goals.fat}g de gordura.\n\nVá em Ajustes → Seu Perfil e informe seu peso, altura, idade e objetivo para eu calcular sua TMB, gasto calórico diário, IMC e meta exata automaticamente.`
+    }
+    const plan = calculateNutritionPlan(profile)
+    return [
+      `Seu plano nutricional${profile.name ? ` (${profile.name})` : ''}:`,
+      '',
+      `• Dados: ${profile.weightKg} kg · ${profile.heightCm} cm · ${profile.age} anos (${getActivityLabel(profile.activityLevel)})`,
+      `• IMC: ${plan.bmi} (${plan.bmiCategory})`,
+      `• Taxa Metabólica Basal (TMB): ${plan.bmr} kcal/dia`,
+      `• Gasto calórico total (GET): ${plan.tdee} kcal/dia`,
+      `• Objetivo (${getObjectiveLabel(profile.objective)}): ${goals.calories} kcal/dia`,
+      `• Macros diários: ${goals.protein}g proteína · ${goals.carbs}g carboidrato · ${goals.fat}g gordura`,
+      `• Água recomendada: ${plan.waterLiters} L por dia`,
+    ].join('\n')
+  }
 
   // 1. Yesterday
   if (q.includes('ontem')) {

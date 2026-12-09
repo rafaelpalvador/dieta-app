@@ -5,6 +5,7 @@ import type {
   MealEntry,
   MealType,
   PlateAnalysisResult,
+  UserProfile,
 } from '../types/diet'
 import {
   addDays,
@@ -15,6 +16,11 @@ import {
   sumMeals,
   toLocalDateKey,
 } from '../utils/date'
+import {
+  calculateNutritionPlan,
+  getActivityLabel,
+  getObjectiveLabel,
+} from '../utils/nutrition'
 
 const GEMINI_API_BASE = 'https://generativelanguage.googleapis.com/v1beta'
 
@@ -349,7 +355,8 @@ export async function askGeminiDietAssistant(
   meals: MealEntry[],
   goals: DailyGoals,
   apiKey: string,
-  model = 'gemini-4-hydrogen'
+  model = 'gemini-4-hydrogen',
+  profile?: UserProfile
 ): Promise<string> {
   const cleanKey = apiKey.trim()
   if (!cleanKey) {
@@ -379,15 +386,26 @@ export async function askGeminiDietAssistant(
     ),
   }))
 
+  let profileContext = 'PERFIL DO USUÁRIO: ainda não informado.'
+  if (profile) {
+    const plan = calculateNutritionPlan(profile)
+    profileContext = [
+      `PERFIL DO USUÁRIO: ${profile.name ? `${profile.name}, ` : ''}${profile.sex}, ${profile.age} anos, ${profile.weightKg} kg, ${profile.heightCm} cm${profile.targetWeightKg ? ` (peso alvo: ${profile.targetWeightKg} kg)` : ''}.`,
+      `ATIVIDADE: ${getActivityLabel(profile.activityLevel)} | OBJETIVO: ${getObjectiveLabel(profile.objective)}.`,
+      `CÁLCULO NUTRICIONAL (Mifflin-St Jeor): IMC ${plan.bmi} (${plan.bmiCategory}), TMB ${plan.bmr} kcal, Gasto diário (GET) ${plan.tdee} kcal, Água recomendada ${plan.waterLiters} L/dia.`,
+    ].join('\n')
+  }
+
   const systemPrompt = [
     'Você é o assistente pessoal de dieta do app PratoCerto. Responda em português do Brasil, de forma direta, acolhedora e objetiva.',
-    'Use EXCLUSIVAMENTE os dados do histórico alimentar abaixo para responder sobre o que o usuário comeu hoje ou na semana. Nunca invente refeições que não estão nos dados.',
+    'Use EXCLUSIVAMENTE os dados do histórico alimentar e do perfil abaixo para responder. Nunca invente refeições que não estão nos dados.',
     'Quando o usuário perguntar "o que comi hoje", liste cada refeição de hoje com horário, calorias e proteína, e mostre o total acumulado versus a meta diária.',
     'Se faltar proteína ou calorias e o usuário pedir sugestão, sugira opções práticas e comuns no Brasil que caibam exatamente no restante da meta.',
     'Mantenha a formatação limpa, legível no celular, com quebras de linha curtas (sem tabelas enormes).',
     '',
+    profileContext,
     `DATA DE HOJE: ${todayKey}`,
-    `METAS DIÁRIAS: ${goals.calories} kcal | ${goals.protein}g proteína | ${goals.carbs}g carboidrato | ${goals.fat}g gordura`,
+    `METAS DIÁRIAS ATUAIS: ${goals.calories} kcal | ${goals.protein}g proteína | ${goals.carbs}g carboidrato | ${goals.fat}g gordura`,
     `TOTAL DE HOJE ATÉ AGORA: ${todayTotals.calories} kcal | ${todayTotals.protein}g proteína | ${todayTotals.carbs}g carbo | ${todayTotals.fat}g gordura`,
     'REFEIÇÕES DOS ÚLTIMOS 7 DIAS (JSON):',
     JSON.stringify(mealsContext),

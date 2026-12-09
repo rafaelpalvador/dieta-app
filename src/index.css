@@ -118,6 +118,7 @@ img {
   display: flex;
   flex-direction: column;
   position: relative;
+  overflow-x: hidden;
   box-shadow: 0 0 0 1px var(--border-hairline), 0 24px 64px hsla(146, 20%, 10%, 0.08);
 }
 
@@ -132,8 +133,8 @@ img {
   position: sticky;
   top: 0;
   z-index: 20;
-  padding: 16px 20px 12px;
-  background: hsla(42, 33%, 96%, 0.86);
+  padding: calc(14px + env(safe-area-inset-top, 0px)) 18px 12px;
+  background: hsla(42, 33%, 96%, 0.92);
   backdrop-filter: blur(14px);
   -webkit-backdrop-filter: blur(14px);
   border-bottom: 1px solid var(--border-hairline);
@@ -1129,9 +1130,14 @@ img {
   transition: border-color 0.16s ease, background-color 0.16s ease;
 }
 
-.preset-btn:hover {
+.preset-btn:hover,
+.preset-btn.is-selected {
   border-color: var(--brand);
   background: var(--brand-soft);
+}
+
+.preset-btn.is-selected .preset-btn-title {
+  color: var(--brand-ink);
 }
 
 .preset-btn-title {
@@ -1143,10 +1149,106 @@ img {
 
 .preset-btn-sub {
   display: block;
-  font-size: 0.67rem;
+  font-size: 0.66rem;
   color: var(--ink-secondary);
   margin-top: 2px;
-  white-space: nowrap;
+  line-height: 1.25;
+}
+
+.segmented-two {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 6px;
+  min-height: 44px;
+}
+
+.segmented-btn {
+  border-radius: var(--radius-sm);
+  border: 1px solid var(--border-strong);
+  background: var(--bg-canvas);
+  font-size: 0.85rem;
+  font-weight: 600;
+  color: var(--ink-secondary);
+  transition: background-color 0.16s ease, color 0.16s ease, border-color 0.16s ease;
+}
+
+.segmented-btn.is-active {
+  background: var(--brand);
+  border-color: var(--brand);
+  color: #ffffff;
+}
+
+.profile-plan-box {
+  background: var(--bg-canvas);
+  border: 1px solid var(--border-hairline);
+  border-radius: var(--radius-md);
+  padding: 13px;
+  display: flex;
+  flex-direction: column;
+  gap: 11px;
+}
+
+.profile-plan-metrics {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 8px;
+}
+
+.profile-metric-cell {
+  background: var(--bg-surface);
+  border: 1px solid var(--border-hairline);
+  border-radius: var(--radius-sm);
+  padding: 8px 6px;
+  text-align: center;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.profile-metric-label {
+  font-size: 0.68rem;
+  color: var(--ink-secondary);
+  font-weight: 600;
+}
+
+.profile-metric-val {
+  font-size: 1rem;
+  font-weight: 700;
+  color: var(--ink-primary);
+}
+
+.profile-metric-sub {
+  font-size: 0.65rem;
+  color: var(--ink-tertiary);
+}
+
+.profile-plan-target {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  padding-top: 9px;
+  border-top: 1px solid var(--border-hairline);
+  font-size: 0.78rem;
+  color: var(--ink-secondary);
+}
+
+.profile-plan-target strong {
+  font-size: 0.86rem;
+  color: var(--brand-ink);
+}
+
+.today-profile-strip {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: center;
+  gap: 7px;
+  margin-top: 14px;
+  padding-top: 12px;
+  border-top: 1px solid var(--border-hairline);
+  font-size: 0.76rem;
+  font-weight: 600;
+  color: var(--ink-secondary);
 }
 
 .feedback-banner {
@@ -1172,21 +1274,22 @@ img {
 .bottom-nav-wrap {
   position: fixed;
   bottom: 0;
-  left: 50%;
-  transform: translateX(-50%);
+  left: 0;
+  right: 0;
+  margin: 0 auto;
   width: 100%;
   max-width: 480px;
   z-index: 30;
-  background: hsla(0, 0%, 100%, 0.92);
+  background: hsla(0, 0%, 100%, 0.96);
   backdrop-filter: blur(16px);
   -webkit-backdrop-filter: blur(16px);
   border-top: 1px solid var(--border-hairline);
-  padding: 8px 10px calc(8px + var(--safe-bottom));
+  padding: 8px 8px calc(10px + var(--safe-bottom));
 }
 
 .bottom-nav {
   display: grid;
-  grid-template-columns: 1fr 1fr 72px 1fr 1fr;
+  grid-template-columns: repeat(2, 1fr) 64px repeat(2, 1fr);
   align-items: center;
 }
 
@@ -1196,7 +1299,7 @@ img {
   align-items: center;
   justify-content: center;
   gap: 4px;
-  min-height: 52px;
+  min-height: 48px;
   color: var(--ink-tertiary);
   font-size: 0.71rem;
   font-weight: 600;
@@ -1214,10 +1317,10 @@ img {
 }
 
 .camera-fab {
-  width: 58px;
-  height: 58px;
-  margin-top: -24px;
-  border-radius: 20px;
+  width: 52px;
+  height: 52px;
+  margin-top: -8px;
+  border-radius: 16px;
   background: var(--brand);
   color: #ffffff;
   display: grid;
@@ -1252,7 +1355,7 @@ img {
 .modal-sheet {
   width: 100%;
   max-width: 480px;
-  max-height: 92dvh;
+  max-height: calc(100dvh - env(safe-area-inset-top, 0px) - 24px);
   background: var(--bg-canvas);
   border-radius: 24px 24px 0 0;
   box-shadow: var(--shadow-sheet);
